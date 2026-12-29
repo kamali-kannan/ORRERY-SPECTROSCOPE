@@ -9,13 +9,120 @@
 <body>
   <div id="app">
     <canvas id="gameCanvas"></canvas>
+
+    <!-- Interactive Top HUD -->
     <header id="hud-top">
       <div class="brand">
         <span class="title">Orrery Spectroscope</span>
-        <span class="subtitle">Phase 2 &middot; Brass Observatory</span>
+        <span class="subtitle">Phase 3 &middot; Observatory HUD</span>
       </div>
-      <div class="status" id="statusDisplay">Initializing...</div>
+
+      <div class="hud-metrics">
+        <div class="metric-pill">
+          <span class="metric-label">Level</span>
+          <span class="metric-value" id="hudLevel">1</span>
+        </div>
+        <div class="metric-pill">
+          <span class="metric-label">Timer</span>
+          <span class="metric-value" id="hudTimer">00:00</span>
+        </div>
+        <div class="metric-pill">
+          <span class="metric-label">Score</span>
+          <span class="metric-value" id="hudScore">0</span>
+        </div>
+        <div class="metric-pill status-pill">
+          <span class="metric-label">Status</span>
+          <span class="metric-value" id="statusDisplay">Menu</span>
+        </div>
+        <button id="btnMenu" class="hud-btn" type="button" title="Return to Main Menu">Menu</button>
+      </div>
     </header>
+
+    <!-- Main Menu & Sub-panels Overlay -->
+    <div id="menuOverlay" class="menu-overlay">
+      <!-- Primary Main Menu -->
+      <section id="panelMain" class="menu-card">
+        <div class="menu-header">
+          <p class="menu-eyebrow">Celestial Observatory</p>
+          <h1>Orrery Spectroscope</h1>
+          <p class="menu-tagline">Align the brass spheres and decode the stellar spectrum.</p>
+        </div>
+        <nav class="menu-actions">
+          <button id="btnStartGame" class="menu-btn primary" type="button">Start Game</button>
+          <button id="btnLevelSelect" class="menu-btn" type="button">Level Selection</button>
+          <button id="btnInstructions" class="menu-btn" type="button">Instructions</button>
+          <button id="btnSettings" class="menu-btn" type="button">Settings</button>
+        </nav>
+      </section>
+
+      <!-- Level Selection Panel -->
+      <section id="panelLevels" class="menu-card hidden">
+        <div class="menu-header">
+          <p class="menu-eyebrow">Observatory Charts</p>
+          <h2>Level Selection</h2>
+        </div>
+        <div class="level-grid">
+          <button class="level-card" data-level="1" type="button">
+            <span class="level-num">Level 1</span>
+            <span class="level-name">Solar Alignment</span>
+            <span class="level-desc">Calibrate the inner brass rings.</span>
+          </button>
+          <button class="level-card" data-level="2" type="button">
+            <span class="level-num">Level 2</span>
+            <span class="level-name">Prism Calibration</span>
+            <span class="level-desc">Track dual orbital resonances.</span>
+          </button>
+          <button class="level-card" data-level="3" type="button">
+            <span class="level-num">Level 3</span>
+            <span class="level-name">Harmonic Resonance</span>
+            <span class="level-desc">Master full-orrery spectroscopy.</span>
+          </button>
+        </div>
+        <button class="menu-btn back-btn" data-back type="button">Back to Menu</button>
+      </section>
+
+      <!-- Instructions Panel -->
+      <section id="panelInstructions" class="menu-card hidden">
+        <div class="menu-header">
+          <p class="menu-eyebrow">Observatory Manual</p>
+          <h2>Instructions</h2>
+        </div>
+        <ul class="instructions-list">
+          <li><strong>Observe:</strong> Watch the brass orbital rings and celestial nodes rotate around the central star.</li>
+          <li><strong>Calibrate:</strong> Use pointer controls to inspect and align spectral targets as they pass through key degrees.</li>
+          <li><strong>Score:</strong> Earn points for accurate alignments before the observatory timer runs down.</li>
+          <li><strong>HUD:</strong> Monitor your current Level, Timer, Score, and Status in the top bar, or click <em>Menu</em> anytime.</li>
+        </ul>
+        <button class="menu-btn back-btn" data-back type="button">Back to Menu</button>
+      </section>
+
+      <!-- Settings Panel -->
+      <section id="panelSettings" class="menu-card hidden">
+        <div class="menu-header">
+          <p class="menu-eyebrow">Apparatus</p>
+          <h2>Settings</h2>
+        </div>
+        <div class="settings-list">
+          <label class="setting-row">
+            <span>Starfield &amp; Glow Effects</span>
+            <input id="settingEffects" type="checkbox" checked />
+          </label>
+          <label class="setting-row">
+            <span>Orrery Speed</span>
+            <select id="settingSpeed">
+              <option value="0.75">Slow (0.75x)</option>
+              <option value="1" selected>Standard (1.0x)</option>
+              <option value="1.5">Fast (1.5x)</option>
+            </select>
+          </label>
+          <label class="setting-row">
+            <span>Audio Feedback</span>
+            <input id="settingSound" type="checkbox" checked />
+          </label>
+        </div>
+        <button class="menu-btn back-btn" data-back type="button">Back to Menu</button>
+      </section>
+    </div>
   </div>
   <script src="game.js"></script>
 </body>

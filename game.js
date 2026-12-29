@@ -1,20 +1,34 @@
 /**
- * Orrery Spectroscope - Phase 2: Antique Brass Celestial Observatory
- * Single-screen 2D Canvas scene with rendering loop, observatory background,
- * antique brass orrery compound, and responsive game boundaries.
+ * Orrery Spectroscope - Phase 3: Main Menu & Interactive HUD
+ * Single-screen 2D Canvas scene with Main Menu, Level Selection,
+ * Instructions, Settings, and live HUD (level, timer, score, status).
  */
 
 class OrreryEngine {
-  constructor(canvasId, statusId) {
+  constructor(canvasId) {
     this.canvas = document.getElementById(canvasId);
     this.ctx = this.canvas.getContext("2d");
-    this.statusEl = document.getElementById(statusId);
+
+    // HUD elements
+    this.hudLevelEl = document.getElementById("hudLevel");
+    this.hudTimerEl = document.getElementById("hudTimer");
+    this.hudScoreEl = document.getElementById("hudScore");
+    this.statusEl = document.getElementById("statusDisplay");
+    this.btnMenu = document.getElementById("btnMenu");
+
+    // Menu overlay & panels
+    this.menuOverlay = document.getElementById("menuOverlay");
+    this.panels = {
+      main: document.getElementById("panelMain"),
+      levels: document.getElementById("panelLevels"),
+      instructions: document.getElementById("panelInstructions"),
+      settings: document.getElementById("panelSettings")
+    };
 
     this.width = 0;
     this.height = 0;
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-    // Responsive game boundaries
     this.bounds = {
       x: 0,
       y: 0,
@@ -25,6 +39,17 @@ class OrreryEngine {
       orreryRadius: 0
     };
 
+    // Game state
+    this.state = "menu"; // "menu" | "playing"
+    this.level = 1;
+    this.score = 0;
+    this.timer = 0;
+    this.settings = {
+      effects: true,
+      speed: 1,
+      sound: true
+    };
+
     this.lastTime = 0;
     this.elapsed = 0;
     this.rafId = null;
@@ -32,6 +57,7 @@ class OrreryEngine {
     this.pointer = { x: 0, y: 0, down: false };
     this.stars = this.createStarfield(140);
     this.bindEvents();
+    this.bindMenuEvents();
   }
 
   createStarfield(count) {
@@ -67,6 +93,86 @@ class OrreryEngine {
     });
   }
 
+  bindMenuEvents() {
+    document.getElementById("btnStartGame").addEventListener("click", () => {
+      this.startGame(this.level);
+    });
+
+    document.getElementById("btnLevelSelect").addEventListener("click", () => {
+      this.showPanel("levels");
+    });
+
+    document.getElementById("btnInstructions").addEventListener("click", () => {
+      this.showPanel("instructions");
+    });
+
+    document.getElementById("btnSettings").addEventListener("click", () => {
+      this.showPanel("settings");
+    });
+
+    document.querySelectorAll("[data-back]").forEach((btn) => {
+      btn.addEventListener("click", () => this.showPanel("main"));
+    });
+
+    document.querySelectorAll(".level-card").forEach((card) => {
+      card.addEventListener("click", () => {
+        const selectedLevel = Number(card.dataset.level) || 1;
+        this.startGame(selectedLevel);
+      });
+    });
+
+    document.getElementById("settingEffects").addEventListener("change", (e) => {
+      this.settings.effects = e.target.checked;
+    });
+
+    document.getElementById("settingSpeed").addEventListener("change", (e) => {
+      this.settings.speed = Number(e.target.value) || 1;
+    });
+
+    document.getElementById("settingSound").addEventListener("change", (e) => {
+      this.settings.sound = e.target.checked;
+    });
+
+    this.btnMenu.addEventListener("click", () => {
+      this.openMenu();
+    });
+  }
+
+  showPanel(name) {
+    Object.entries(this.panels).forEach(([key, el]) => {
+      el.classList.toggle("hidden", key !== name);
+    });
+  }
+
+  openMenu() {
+    this.state = "menu";
+    this.showPanel("main");
+    this.menuOverlay.classList.remove("hidden");
+    this.updateHUD();
+  }
+
+  startGame(level = 1) {
+    this.level = level;
+    this.score = 0;
+    this.timer = 0;
+    this.state = "playing";
+    this.menuOverlay.classList.add("hidden");
+    this.updateHUD();
+  }
+
+  formatTime(seconds) {
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+
+  updateHUD() {
+    this.hudLevelEl.textContent = String(this.level);
+    this.hudTimerEl.textContent = this.formatTime(this.timer);
+    this.hudScoreEl.textContent = String(this.score);
+    this.statusEl.textContent = this.state === "playing" ? "Observing" : "Menu";
+  }
+
   resize() {
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.width = window.innerWidth;
@@ -76,7 +182,6 @@ class OrreryEngine {
     this.canvas.height = Math.floor(this.height * this.dpr);
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
-    // Compute responsive single-screen game boundaries with HUD margin
     const topMargin = 76;
     const sideMargin = 24;
     const bottomMargin = 24;
@@ -98,37 +203,47 @@ class OrreryEngine {
   init() {
     this.resize();
     this.lastTime = performance.now();
-    if (this.statusEl) {
-      this.statusEl.textContent = "Observatory Active";
-    }
+    this.openMenu();
     this.loop(this.lastTime);
   }
 
   update(dt) {
-    this.elapsed += dt;
+    const speedDt = dt * this.settings.speed;
+    this.elapsed += speedDt;
+
+    if (this.state === "playing") {
+      this.timer += dt;
+      this.updateHUD();
+    }
   }
 
   renderBackground(ctx) {
     const { cx, cy, orreryRadius } = this.bounds;
 
-    // Deep observatory dome sky gradient
-    const skyGrad = ctx.createRadialGradient(cx, cy, orreryRadius * 0.1, cx, cy, Math.max(this.width, this.height) * 0.75);
+    const skyGrad = ctx.createRadialGradient(
+      cx,
+      cy,
+      orreryRadius * 0.1,
+      cx,
+      cy,
+      Math.max(this.width, this.height) * 0.75
+    );
     skyGrad.addColorStop(0, "#10172d");
     skyGrad.addColorStop(0.55, "#090d1b");
     skyGrad.addColorStop(1, "#04060c");
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, this.width, this.height);
 
-    // Twinkling starfield
-    for (const s of this.stars) {
-      const twinkle = 0.65 + 0.35 * Math.sin(this.elapsed * s.twinkleSpeed + s.phase);
-      ctx.fillStyle = `rgba(226, 232, 240, ${(s.alpha * twinkle).toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(s.nx * this.width, s.ny * this.height, s.radius, 0, Math.PI * 2);
-      ctx.fill();
+    if (this.settings.effects) {
+      for (const s of this.stars) {
+        const twinkle = 0.65 + 0.35 * Math.sin(this.elapsed * s.twinkleSpeed + s.phase);
+        ctx.fillStyle = `rgba(226, 232, 240, ${(s.alpha * twinkle).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(s.nx * this.width, s.ny * this.height, s.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
-    // Observatory dome structural ribs
     ctx.save();
     ctx.strokeStyle = "rgba(180, 138, 68, 0.08)";
     ctx.lineWidth = 1.5;
@@ -150,7 +265,6 @@ class OrreryEngine {
 
     ctx.save();
 
-    // Outer antique brass bezel
     const bezelGrad = ctx.createLinearGradient(cx - orreryRadius, cy - orreryRadius, cx + orreryRadius, cy + orreryRadius);
     bezelGrad.addColorStop(0, "#d4a853");
     bezelGrad.addColorStop(0.5, "#8c6223");
@@ -162,7 +276,6 @@ class OrreryEngine {
     ctx.arc(cx, cy, orreryRadius, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Graduated degree ticks on outer bezel
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(this.elapsed * 0.02);
@@ -180,7 +293,6 @@ class OrreryEngine {
     }
     ctx.restore();
 
-    // Concentric brass orbital tracks
     const trackRatios = [0.78, 0.58, 0.38];
     trackRatios.forEach((ratio, idx) => {
       const r = orreryRadius * ratio;
@@ -190,7 +302,6 @@ class OrreryEngine {
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Rotating brass arm/node on each track
       const speed = (idx % 2 === 0 ? 1 : -1) * (0.25 + idx * 0.14);
       const angle = this.elapsed * speed + idx * 1.4;
       const px = cx + Math.cos(angle) * r;
@@ -209,17 +320,18 @@ class OrreryEngine {
       ctx.fill();
     });
 
-    // Central brass-mounted sun & corona
     const sunRadius = Math.max(10, orreryRadius * 0.075);
-    const corona = ctx.createRadialGradient(cx, cy, sunRadius * 0.2, cx, cy, sunRadius * 2.6);
-    corona.addColorStop(0, "rgba(251, 191, 36, 0.95)");
-    corona.addColorStop(0.45, "rgba(245, 158, 11, 0.35)");
-    corona.addColorStop(1, "rgba(245, 158, 11, 0)");
+    if (this.settings.effects) {
+      const corona = ctx.createRadialGradient(cx, cy, sunRadius * 0.2, cx, cy, sunRadius * 2.6);
+      corona.addColorStop(0, "rgba(251, 191, 36, 0.95)");
+      corona.addColorStop(0.45, "rgba(245, 158, 11, 0.35)");
+      corona.addColorStop(1, "rgba(245, 158, 11, 0)");
 
-    ctx.fillStyle = corona;
-    ctx.beginPath();
-    ctx.arc(cx, cy, sunRadius * 2.6, 0, Math.PI * 2);
-    ctx.fill();
+      ctx.fillStyle = corona;
+      ctx.beginPath();
+      ctx.arc(cx, cy, sunRadius * 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     ctx.fillStyle = "#fbbf24";
     ctx.beginPath();
@@ -251,6 +363,6 @@ class OrreryEngine {
 }
 
 window.addEventListener("DOMContentLoaded", () => {
-  const engine = new OrreryEngine("gameCanvas", "statusDisplay");
+  const engine = new OrreryEngine("gameCanvas");
   engine.init();
 });
