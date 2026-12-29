@@ -533,6 +533,14 @@ class OrreryEngine {
       }
     }
 
+    // Independent epicycle arm rotation controls (Z/X) for selected ring
+    if (this.keys.has("z")) {
+      activeRing.epicycleAngle = this.normalizeAngle(activeRing.epicycleAngle - rotSpeed * 1.4 * dt);
+    }
+    if (this.keys.has("x")) {
+      activeRing.epicycleAngle = this.normalizeAngle(activeRing.epicycleAngle + rotSpeed * 1.4 * dt);
+    }
+
     // Smooth mechanical interpolation & epicycle rotation
     const smoothFactor = Math.min(1, dt * 12);
     let alignedCount = 0;
@@ -834,11 +842,27 @@ class OrreryEngine {
       ctx.lineTo(sx, sy);
       ctx.stroke();
 
-      // Satellite node
-      ctx.fillStyle = "#cbd5e1";
+      // Satellite node (additional spectroscope interaction point)
+      ctx.fillStyle = ring.locked ? "#4ade80" : "#cbd5e1";
       ctx.beginPath();
-      ctx.arc(sx, sy, Math.max(2.5, orreryRadius * 0.012), 0, Math.PI * 2);
+      ctx.arc(sx, sy, Math.max(3, orreryRadius * 0.015), 0, Math.PI * 2);
       ctx.fill();
+
+      // Interconnected harmonic link to next epicycle arm
+      const nextRing = this.rings[(idx + 1) % this.rings.length];
+      const nextR = orreryRadius * nextRing.ratio;
+      const nx = cx + Math.cos(nextRing.angle) * nextR;
+      const ny = cy + Math.sin(nextRing.angle) * nextR;
+      ctx.strokeStyle = ring.locked && nextRing.locked
+        ? "rgba(74, 222, 128, 0.35)"
+        : "rgba(148, 163, 184, 0.16)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(nx, ny);
+      ctx.stroke();
+      ctx.setLineDash([]);
 
       // Primary planetary pivot node
       const nodeR = Math.max(5, orreryRadius * 0.026);
