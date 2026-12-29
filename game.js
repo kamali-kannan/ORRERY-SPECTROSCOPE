@@ -65,6 +65,8 @@ class OrreryEngine {
     // Planetary mechanisms (3 concentric rings)
     this.rings = [];
     this.selectedRing = 0;
+    this.selectedRingB = 0;
+    this.dualNetwork = false;
     this.alignTolerance = 0.14; // radians (~8 deg)
 
     // Input state
@@ -100,6 +102,8 @@ class OrreryEngine {
     const durations = { 1: 60, 2: 50, 3: 45 };
     this.timeLeft = durations[level] || 60;
     this.selectedRing = 0;
+    this.selectedRingB = 0;
+    this.dualNetwork = level >= 3;
     const tidePeriod = level === 1 ? 8 : level === 2 ? 6.5 : 5.5;
     this.tide = {
       phase: "Flood",
@@ -128,13 +132,25 @@ class OrreryEngine {
         ? targetAngle - 1.1
         : (targetAngle + offset) % (Math.PI * 2);
 
+      const startAngleB = (targetAngle + Math.PI + 0.8) % (Math.PI * 2);
+      const targetAngleB = (targetAngle + Math.PI) % (Math.PI * 2);
+      const elementsB = [
+        { symbol: "Fe", name: "Iron", lines: [0.22, 0.55, 0.78] },
+        { symbol: "Ca", name: "Calcium", lines: [0.3, 0.6, 0.85] },
+        { symbol: "Mg", name: "Magnesium", lines: [0.15, 0.45, 0.7] }
+      ];
+
       return {
         ratio,
         color: colors[idx],
         element: elements[idx],
+        elementB: elementsB[idx],
         angle: startAngle,
         targetInputAngle: startAngle,
         targetAngle,
+        angleB: startAngleB,
+        targetInputAngleB: startAngleB,
+        targetAngleB,
         minAngle,
         maxAngle,
         hasLimit,
@@ -147,7 +163,8 @@ class OrreryEngine {
         epicycleRadius: 16 + idx * 4,
         epicycleSpeed: (idx % 2 === 0 ? 1 : -1) * (1.4 + idx * 0.45),
         aligned: false,
-        locked: false
+        locked: false,
+        lockedB: false
       };
     });
   }
@@ -183,6 +200,10 @@ class OrreryEngine {
         this.selectedRing = (this.selectedRing + this.rings.length - 1) % this.rings.length;
       } else if (e.key === "ArrowDown" || e.key.toLowerCase() === "s") {
         this.selectedRing = (this.selectedRing + 1) % this.rings.length;
+      } else if (e.key.toLowerCase() === "i") {
+        this.selectedRingB = (this.selectedRingB + this.rings.length - 1) % this.rings.length;
+      } else if (e.key.toLowerCase() === "k") {
+        this.selectedRingB = (this.selectedRingB + 1) % this.rings.length;
       } else if (e.key.toLowerCase() === "p" || e.key === "Escape") {
         if (this.state === "playing") this.pauseGame();
         else if (this.state === "paused") this.resumeGame();
@@ -501,6 +522,17 @@ class OrreryEngine {
       activeRing.targetInputAngle = this.clampRingAngle(activeRing, activeRing.targetInputAngle + rotSpeed * dt);
     }
 
+    // Separate controls for Network B (J/L)
+    if (this.dualNetwork) {
+      const activeRingB = this.rings[this.selectedRingB];
+      if (this.keys.has("j")) {
+        activeRingB.targetInputAngleB = this.normalizeAngle(activeRingB.targetInputAngleB - rotSpeed * dt);
+      }
+      if (this.keys.has("l")) {
+        activeRingB.targetInputAngleB = this.normalizeAngle(activeRingB.targetInputAngleB + rotSpeed * dt);
+      }
+    }
+
     // Smooth mechanical interpolation & epicycle rotation
     const smoothFactor = Math.min(1, dt * 12);
     let alignedCount = 0;
@@ -544,6 +576,20 @@ class OrreryEngine {
         this.playTone(520 + alignedCount * 110, 0.14);
       }
       if (ring.locked) alignedCount++;
+
+      if (this.dualNetwork) {
+        let diffB = this.normalizeAngle(ring.targetInputAngleB) - this.normalizeAngle(ring.angleB);
+        if (diffB > Math.PI) diffB -= Math.PI * 2;
+        if (diffB < -Math.PI) diffB += Math.PI * 2;
+        ring.angleB = this.normalizeAngle(ring.angleB + diffB * smoothFactor);
+
+        const wasLockedB = ring.lockedB;
+        ring.lockedB = this.angleDiff(ring.angleB, ring.targetAngleB) <= this.alignTolerance;
+        if (ring.lockedB && !wasLockedB) {
+          this.playTone(620 + alignedCount * 90, 0.14);
+        }
+        if (ring.lockedB) alignedCount++;
+      }
     }
 
     // Activate retrograde planetary arm cycling once first elemental lock is achieved
@@ -570,9 +616,10 @@ class OrreryEngine {
         this.tutorialBannerEl.style.display = "none";
       }
     }
+    const requiredLocks = this.dualNetwork ? this.rings.length * 2 : this.rings.length;
     this.score = alignedCount * 100;
 
-    if (alignedCount === this.rings.length) {
+    if (alignedCount === requiredLocks) {
       this.winGame();
       return;
     }
@@ -820,6 +867,62 @@ class OrreryEngine {
         ctx.fillStyle = "#f8fafc";
         ctx.font = "600 11px ui-monospace, SFMono-Regular, monospace";
         ctx.fillText(`${deg}°`, px + nodeR + 6, py - 4);
+      }
+
+      // Network B: Secondary independent epicycle-arm spectroscope (dual spectral path)
+      if (this.dualNetwork) {
+        const txB = cx + Math.cos(ring.targetAngleB) * r;
+        const tyB = cy + Math.sin(ring.targetAngleB) * r;
+        ctx.strokeStyle = ring.lockedB ? "#4ade80" : "rgba(56, 189, 248, 0.7)";
+        ctx.lineWidth = ring.lockedB ? 2.5 : 1.5;
+        ctx.beginPath();
+        ctx.arc(txB, tyB, receptorR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = ring.lockedB ? "#4ade80" : "#38bdf8";
+        ctx.font = "700 10px ui-monospace, SFMono-Regular, monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(ring.elementB.symbol, txB, tyB);
+        ctx.textAlign = "start";
+        ctx.textBaseline = "alphabetic";
+
+        const pxB = cx + Math.cos(ring.angleB) * r;
+        const pyB = cy + Math.sin(ring.angleB) * r;
+        const isSelectedB = idx === this.selectedRingB && this.state === "playing";
+
+        ctx.strokeStyle = isSelectedB ? "rgba(56, 189, 248, 0.85)" : "rgba(56, 189, 248, 0.3)";
+        ctx.lineWidth = isSelectedB ? 2.2 : 1.2;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(pxB, pyB);
+        ctx.stroke();
+
+        // Dual spectral dispersion fan
+        const beamLenB = Math.max(24, orreryRadius * (1.0 - ring.ratio));
+        ["rgba(56, 189, 248, 0.55)", "rgba(129, 140, 248, 0.55)", "rgba(192, 132, 252, 0.55)"].forEach((col, bIdx) => {
+          const rayA = ring.angleB + (bIdx - 1) * 0.08;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = ring.lockedB ? 2 : 1.3;
+          ctx.beginPath();
+          ctx.moveTo(pxB, pyB);
+          ctx.lineTo(pxB + Math.cos(rayA) * beamLenB, pyB + Math.sin(rayA) * beamLenB);
+          ctx.stroke();
+        });
+
+        // Network B absorption lines
+        ring.elementB.lines.forEach((pos) => {
+          ctx.strokeStyle = ring.lockedB ? "rgba(74, 222, 128, 0.9)" : "rgba(4, 6, 12, 0.85)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(pxB, pyB, beamLenB * pos, ring.angleB - 0.1, ring.angleB + 0.1);
+          ctx.stroke();
+        });
+
+        ctx.fillStyle = ring.lockedB ? "#4ade80" : "#38bdf8";
+        ctx.beginPath();
+        ctx.arc(pxB, pyB, Math.max(4, orreryRadius * 0.022), 0, Math.PI * 2);
+        ctx.fill();
       }
     });
 
