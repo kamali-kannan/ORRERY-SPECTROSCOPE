@@ -64,6 +64,7 @@ class OrreryEngine {
 
     // Planetary mechanisms (3 concentric rings)
     this.rings = [];
+    this.shadows = [];
     this.selectedRing = 0;
     this.selectedRingB = 0;
     this.dualNetwork = false;
@@ -112,6 +113,14 @@ class OrreryEngine {
       timer: tidePeriod,
       warningThreshold: 2.0
     };
+
+    // Moving celestial shadows that obstruct beam paths (active in Level 2+)
+    this.shadows = level >= 2
+      ? [
+          { ratio: 0.48, angle: 0.8, speed: 0.35, radius: 11 },
+          { ratio: 0.68, angle: 3.9, speed: -0.28, radius: 13 }
+        ]
+      : [];
 
     const ratios = [0.78, 0.58, 0.38];
     const colors = ["#e5b869", "#38bdf8", "#f472b6"];
@@ -541,6 +550,13 @@ class OrreryEngine {
       activeRing.epicycleAngle = this.normalizeAngle(activeRing.epicycleAngle + rotSpeed * 1.4 * dt);
     }
 
+    // Update moving celestial shadows (coupled to tide direction)
+    for (const shadow of this.shadows) {
+      shadow.angle = this.normalizeAngle(
+        shadow.angle + shadow.speed * this.tide.direction * speedDt
+      );
+    }
+
     // Smooth mechanical interpolation & epicycle rotation
     const smoothFactor = Math.min(1, dt * 12);
     let alignedCount = 0;
@@ -578,7 +594,10 @@ class OrreryEngine {
 
       const wasLocked = ring.locked;
       ring.epicycleAngle = this.normalizeAngle(ring.epicycleAngle + ring.epicycleSpeed * speedDt);
-      ring.aligned = this.angleDiff(ring.angle, ring.targetAngle) <= this.alignTolerance;
+      ring.obstructed = this.shadows.some(
+        (s) => s.ratio < ring.ratio && this.angleDiff(s.angle, ring.angle) <= 0.16
+      );
+      ring.aligned = !ring.obstructed && this.angleDiff(ring.angle, ring.targetAngle) <= this.alignTolerance;
       ring.locked = ring.aligned;
       if (ring.locked && !wasLocked) {
         this.playTone(520 + alignedCount * 110, 0.14);
@@ -787,7 +806,11 @@ class OrreryEngine {
       if (this.settings.effects) {
         ctx.globalCompositeOperation = "lighter";
       }
-      ctx.strokeStyle = ring.aligned ? "rgba(253, 224, 71, 0.65)" : "rgba(251, 191, 36, 0.28)";
+      ctx.strokeStyle = ring.obstructed
+        ? "rgba(239, 68, 68, 0.25)"
+        : ring.aligned
+          ? "rgba(253, 224, 71, 0.65)"
+          : "rgba(251, 191, 36, 0.28)";
       ctx.lineWidth = ring.aligned ? 2.4 : 1.4;
       ctx.beginPath();
       ctx.moveTo(cx, cy);
@@ -953,6 +976,22 @@ class OrreryEngine {
         ctx.fill();
       }
     });
+
+    // Render moving celestial shadows
+    for (const shadow of this.shadows) {
+      const sr = orreryRadius * shadow.ratio;
+      const sx = cx + Math.cos(shadow.angle) * sr;
+      const sy = cy + Math.sin(shadow.angle) * sr;
+
+      ctx.fillStyle = "rgba(4, 6, 12, 0.92)";
+      ctx.beginPath();
+      ctx.arc(sx, sy, shadow.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(239, 68, 68, 0.55)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
 
     const sunRadius = Math.max(10, orreryRadius * 0.075);
     if (this.settings.effects) {
