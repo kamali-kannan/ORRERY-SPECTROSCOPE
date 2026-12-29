@@ -252,9 +252,15 @@ body {
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-.level-card:hover {
+.level-card:hover:not(:disabled) {
   border-color: var(--accent-cyan);
   background: rgba(30, 41, 59, 0.85);
+}
+
+.level-card:disabled,
+.level-card.locked {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .level-num {

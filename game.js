@@ -82,9 +82,11 @@ class OrreryEngine {
     this.rafId = null;
 
     this.stars = this.createStarfield(140);
+    this.progress = this.loadProgress();
     this.setupLevelData(1);
     this.bindEvents();
     this.bindMenuEvents();
+    this.updateLevelCards();
   }
 
   createStarfield(count) {
@@ -353,6 +355,48 @@ class OrreryEngine {
     });
   }
 
+  loadProgress() {
+    try {
+      const raw = localStorage.getItem("orrery_spectroscope_progress");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          unlockedLevel: Math.min(5, Math.max(1, Number(parsed.unlockedLevel) || 1)),
+          bestScores: parsed.bestScores || {}
+        };
+      }
+    } catch (_) {
+      // Ignore storage errors
+    }
+    return { unlockedLevel: 1, bestScores: {} };
+  }
+
+  saveProgress() {
+    try {
+      localStorage.setItem("orrery_spectroscope_progress", JSON.stringify(this.progress));
+    } catch (_) {
+      // Ignore storage errors
+    }
+  }
+
+  updateLevelCards() {
+    document.querySelectorAll(".level-card").forEach((card) => {
+      const lvl = Number(card.dataset.level) || 1;
+      const isUnlocked = lvl <= this.progress.unlockedLevel;
+      card.disabled = !isUnlocked;
+      card.classList.toggle("locked", !isUnlocked);
+      const numEl = card.querySelector(".level-num");
+      if (numEl) {
+        const best = this.progress.bestScores[lvl];
+        numEl.textContent = isUnlocked
+          ? best
+            ? `Level ${lvl} · Best: ${best}`
+            : `Level ${lvl}`
+          : `Level ${lvl} · Locked`;
+      }
+    });
+  }
+
   showPanel(name) {
     Object.entries(this.panels).forEach(([key, el]) => {
       el.classList.toggle("hidden", key !== name);
@@ -423,6 +467,15 @@ class OrreryEngine {
     this.playTone(660, 0.25);
     this.score += Math.round(this.timeLeft * 25) + this.level * 250;
     const isFinal = this.level === 5;
+    if (this.level < 5 && this.progress.unlockedLevel < this.level + 1) {
+      this.progress.unlockedLevel = this.level + 1;
+    }
+    const prevBest = this.progress.bestScores[this.level] || 0;
+    if (this.score > prevBest) {
+      this.progress.bestScores[this.level] = this.score;
+    }
+    this.saveProgress();
+    this.updateLevelCards();
     this.stateEyebrowEl.textContent = isFinal ? "Observatory Restored" : "Spectrum Aligned";
     this.stateTitleEl.textContent = isFinal ? "Celestial Restoration!" : "Level Complete!";
     this.stateMessageEl.textContent = `Final Score: ${this.score} · Time Left: ${this.formatTime(this.timeLeft)}`;
