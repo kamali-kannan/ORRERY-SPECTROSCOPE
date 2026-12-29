@@ -310,8 +310,30 @@ class OrreryEngine {
     });
   }
 
+  playTone(freq, duration = 0.12) {
+    if (!this.settings.sound) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!this.audioCtx) this.audioCtx = new AudioCtx();
+      const osc = this.audioCtx.createOscillator();
+      const gain = this.audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.08, this.audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, this.audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(this.audioCtx.destination);
+      osc.start();
+      osc.stop(this.audioCtx.currentTime + duration);
+    } catch (_) {
+      // Ignore audio errors when autoplay is blocked
+    }
+  }
+
   openMenu() {
     this.state = "menu";
+    if (this.tutorialBannerEl) this.tutorialBannerEl.style.display = "none";
     this.showPanel("main");
     this.menuOverlay.classList.remove("hidden");
     this.updateHUD();
@@ -464,9 +486,13 @@ class OrreryEngine {
         ring.angle = this.normalizeAngle(ring.angle + diff * smoothFactor);
       }
 
+      const wasLocked = ring.locked;
       ring.epicycleAngle = this.normalizeAngle(ring.epicycleAngle + ring.epicycleSpeed * speedDt);
       ring.aligned = this.angleDiff(ring.angle, ring.targetAngle) <= this.alignTolerance;
       ring.locked = ring.aligned;
+      if (ring.locked && !wasLocked) {
+        this.playTone(520 + alignedCount * 110, 0.14);
+      }
       if (ring.locked) alignedCount++;
     }
 
