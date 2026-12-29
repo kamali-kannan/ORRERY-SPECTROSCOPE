@@ -103,15 +103,15 @@ class OrreryEngine {
   }
 
   setupLevelData(level) {
-    const durations = { 1: 60, 2: 50, 3: 45, 4: 40 };
+    const durations = { 1: 60, 2: 50, 3: 45, 4: 40, 5: 40 };
     this.timeLeft = durations[level] || 60;
     this.stage = 1;
-    this.maxStages = level === 4 ? 2 : 1;
-    this.attempts = level === 4 ? 3 : Infinity;
+    this.maxStages = level >= 4 ? 2 : 1;
+    this.attempts = level >= 4 ? 3 : Infinity;
     this.selectedRing = 0;
     this.selectedRingB = 0;
     this.dualNetwork = level >= 3;
-    const tidePeriod = level === 1 ? 8 : level === 2 ? 6.5 : 5.5;
+    const tidePeriod = level === 1 ? 8 : level === 2 ? 6.5 : level === 3 ? 5.5 : 5.0;
     this.tide = {
       phase: "Flood",
       direction: 1,
@@ -340,7 +340,7 @@ class OrreryEngine {
 
     this.btnStatePrimary.addEventListener("click", () => {
       if (this.state === "paused") this.resumeGame();
-      else if (this.state === "won") this.startGame(this.level < 4 ? this.level + 1 : 1);
+      else if (this.state === "won") this.startGame(this.level < 5 ? this.level + 1 : 1);
       else if (this.state === "lost") this.restartLevel();
     });
 
@@ -422,10 +422,11 @@ class OrreryEngine {
     this.state = "won";
     this.playTone(660, 0.25);
     this.score += Math.round(this.timeLeft * 25) + this.level * 250;
-    this.stateEyebrowEl.textContent = "Spectrum Aligned";
-    this.stateTitleEl.textContent = "Level Complete!";
+    const isFinal = this.level === 5;
+    this.stateEyebrowEl.textContent = isFinal ? "Observatory Restored" : "Spectrum Aligned";
+    this.stateTitleEl.textContent = isFinal ? "Celestial Restoration!" : "Level Complete!";
     this.stateMessageEl.textContent = `Final Score: ${this.score} · Time Left: ${this.formatTime(this.timeLeft)}`;
-    this.btnStatePrimary.textContent = this.level < 4 ? "Next Level" : "Play Again";
+    this.btnStatePrimary.textContent = this.level < 5 ? "Next Level" : "Play Again";
     this.showPanel("state");
     this.menuOverlay.classList.remove("hidden");
     this.updateHUD();
@@ -659,10 +660,10 @@ class OrreryEngine {
         this.tutorialBannerEl.style.display = "block";
         this.tutorialBannerEl.textContent =
           `Dual Networks: Brass (1-3 + A/D) & Cyan (I/K + J/L) — Locks: ${alignedCount}/${requiredLocks}`;
-      } else if (this.level === 4 && this.state === "playing") {
+      } else if (this.level >= 4 && this.state === "playing") {
         this.tutorialBannerEl.style.display = "block";
         this.tutorialBannerEl.textContent =
-          `Level 4 Stage ${this.stage}/${this.maxStages} · Attempts Left: ${this.attempts} · Locks: ${alignedCount}/${requiredLocks}`;
+          `Level ${this.level} Stage ${this.stage}/${this.maxStages} · Attempts Left: ${this.attempts} · Locks: ${alignedCount}/${requiredLocks}`;
       } else {
         this.tutorialBannerEl.style.display = "none";
       }
@@ -689,7 +690,7 @@ class OrreryEngine {
 
     this.timeLeft -= dt;
     if (this.timeLeft <= 0) {
-      if (this.attempts > 1 && this.level === 4) {
+      if (this.attempts > 1 && this.level >= 4) {
         this.attempts--;
         this.timeLeft = 40;
         this.playTone(260, 0.2);
