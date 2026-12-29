@@ -611,13 +611,23 @@ class OrreryEngine {
       if (ring.locked) alignedCount++;
 
       if (this.dualNetwork) {
+        if (!ring.lockedB) {
+          const tideStrength = 0.035 + (this.level - 1) * 0.015;
+          ring.targetInputAngleB = this.normalizeAngle(
+            ring.targetInputAngleB + this.tide.direction * tideStrength * speedDt
+          );
+        }
+
         let diffB = this.normalizeAngle(ring.targetInputAngleB) - this.normalizeAngle(ring.angleB);
         if (diffB > Math.PI) diffB -= Math.PI * 2;
         if (diffB < -Math.PI) diffB += Math.PI * 2;
         ring.angleB = this.normalizeAngle(ring.angleB + diffB * smoothFactor);
 
+        ring.obstructedB = this.shadows.some(
+          (s) => s.ratio < ring.ratio && this.angleDiff(s.angle, ring.angleB) <= 0.16
+        );
         const wasLockedB = ring.lockedB;
-        ring.lockedB = this.angleDiff(ring.angleB, ring.targetAngleB) <= this.alignTolerance;
+        ring.lockedB = !ring.obstructedB && this.angleDiff(ring.angleB, ring.targetAngleB) <= this.alignTolerance;
         if (ring.lockedB && !wasLockedB) {
           this.playTone(620 + alignedCount * 90, 0.14);
         }
@@ -970,7 +980,11 @@ class OrreryEngine {
         const pyB = cy + Math.sin(ring.angleB) * r;
         const isSelectedB = idx === this.selectedRingB && this.state === "playing";
 
-        ctx.strokeStyle = isSelectedB ? "rgba(56, 189, 248, 0.85)" : "rgba(56, 189, 248, 0.3)";
+        ctx.strokeStyle = ring.obstructedB
+          ? "rgba(239, 68, 68, 0.35)"
+          : isSelectedB
+            ? "rgba(56, 189, 248, 0.85)"
+            : "rgba(56, 189, 248, 0.3)";
         ctx.lineWidth = isSelectedB ? 2.2 : 1.2;
         ctx.beginPath();
         ctx.moveTo(cx, cy);
