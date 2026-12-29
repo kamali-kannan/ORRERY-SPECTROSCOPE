@@ -13,6 +13,7 @@ class OrreryEngine {
     this.hudLevelEl = document.getElementById("hudLevel");
     this.hudTimerEl = document.getElementById("hudTimer");
     this.hudScoreEl = document.getElementById("hudScore");
+    this.hudTideEl = document.getElementById("hudTide");
     this.statusEl = document.getElementById("statusDisplay");
     this.btnPause = document.getElementById("btnPause");
     this.btnRestart = document.getElementById("btnRestart");
@@ -99,6 +100,13 @@ class OrreryEngine {
     const durations = { 1: 60, 2: 50, 3: 45 };
     this.timeLeft = durations[level] || 60;
     this.selectedRing = 0;
+    this.tide = {
+      phase: "Flood",
+      direction: 1,
+      period: 8,
+      timer: 8,
+      warningThreshold: 2.0
+    };
 
     const ratios = [0.78, 0.58, 0.38];
     const colors = ["#e5b869", "#38bdf8", "#f472b6"];
@@ -407,6 +415,17 @@ class OrreryEngine {
     this.hudTimerEl.textContent = this.formatTime(this.timeLeft);
     this.hudScoreEl.textContent = String(this.score);
 
+    if (this.hudTideEl && this.tide) {
+      if (this.state === "playing" && this.tide.timer <= this.tide.warningThreshold) {
+        const nextPhase = this.tide.phase === "Flood" ? "Ebb" : "Flood";
+        this.hudTideEl.textContent = `${this.tide.phase} → ${nextPhase} (${this.tide.timer.toFixed(1)}s)`;
+        this.hudTideEl.style.color = "#f59e0b";
+      } else {
+        this.hudTideEl.textContent = this.tide.phase;
+        this.hudTideEl.style.color = this.tide.phase === "Flood" ? "#38bdf8" : "#f472b6";
+      }
+    }
+
     const statusLabels = {
       menu: "Menu",
       playing: "Playing",
@@ -458,6 +477,15 @@ class OrreryEngine {
 
     if (this.state !== "playing") return;
 
+    // Ebb & Flood tide interval updates and automatic current reversal
+    this.tide.timer -= speedDt;
+    if (this.tide.timer <= 0) {
+      this.tide.phase = this.tide.phase === "Flood" ? "Ebb" : "Flood";
+      this.tide.direction = -this.tide.direction;
+      this.tide.timer = this.tide.period;
+      this.playTone(this.tide.phase === "Flood" ? 392 : 330, 0.16);
+    }
+
     // Keyboard rotation for selected planetary mechanism
     const rotSpeed = 1.9 * this.settings.speed;
     const activeRing = this.rings[this.selectedRing];
@@ -472,6 +500,14 @@ class OrreryEngine {
     const smoothFactor = Math.min(1, dt * 12);
     let alignedCount = 0;
     for (const ring of this.rings) {
+      // Apply gentle ebb/flood tide current drift to unlocked spectroscopes
+      if (!ring.locked) {
+        ring.targetInputAngle = this.clampRingAngle(
+          ring,
+          ring.targetInputAngle + this.tide.direction * 0.035 * speedDt
+        );
+      }
+
       if (ring.retrogradeActive && !ring.locked) {
         ring.cycleTimer -= speedDt;
         if (ring.cycleTimer <= 0) {
