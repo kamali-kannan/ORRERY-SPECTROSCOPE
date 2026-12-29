@@ -601,7 +601,7 @@ class OrreryEngine {
       });
     }
 
-    // Level 1 tutorial instructions
+    // Level 1 tutorial & Level 3 dual-network coordination prompt
     if (this.tutorialBannerEl) {
       if (this.level === 1 && this.state === "playing") {
         this.tutorialBannerEl.style.display = "block";
@@ -612,6 +612,10 @@ class OrreryEngine {
           this.tutorialBannerEl.textContent =
             "Elemental Lock Active! Retrograde planetary arm is now cycling — lock all 3 elements.";
         }
+      } else if (this.level === 3 && this.state === "playing") {
+        this.tutorialBannerEl.style.display = "block";
+        this.tutorialBannerEl.textContent =
+          `Dual Networks: Brass (1-3 + A/D) & Cyan (I/K + J/L) — Locks: ${alignedCount}/${requiredLocks}`;
       } else {
         this.tutorialBannerEl.style.display = "none";
       }
