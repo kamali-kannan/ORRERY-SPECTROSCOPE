@@ -105,16 +105,35 @@ class OrreryEngine {
     this.rings = ratios.map((ratio, idx) => {
       const targetAngle = ((idx * 2.1 + level * 1.15) % (Math.PI * 2));
       const offset = 1.2 + idx * 0.65;
+      const startAngle = (targetAngle + offset) % (Math.PI * 2);
+      // Mechanical movement limits (full 360 for ring 0, constrained arc for inner/outer)
+      const hasLimit = idx === 2 && level >= 2;
+      const minAngle = hasLimit ? targetAngle - Math.PI * 0.85 : -Infinity;
+      const maxAngle = hasLimit ? targetAngle + Math.PI * 0.85 : Infinity;
+
       return {
         ratio,
         color: colors[idx],
-        angle: (targetAngle + offset) % (Math.PI * 2),
+        angle: startAngle,
+        targetInputAngle: startAngle,
         targetAngle,
+        minAngle,
+        maxAngle,
+        hasLimit,
+        epicycleAngle: idx * 0.9,
+        epicycleRadius: 16 + idx * 4,
+        epicycleSpeed: (idx % 2 === 0 ? 1 : -1) * (1.4 + idx * 0.45),
         aligned: false
       };
     });
   }
 
+  clampRingAngle(ring, angle) {
+    if (ring.hasLimit) {
+      return Math.max(ring.minAngle, Math.min(ring.maxAngle, angle));
+    }
+    return this.normalizeAngle(angle);
+  }
   normalizeAngle(a) {
     const twoPi = Math.PI * 2;
     return ((a % twoPi) + twoPi) % twoPi;
@@ -188,9 +207,8 @@ class OrreryEngine {
         const currentAngle = Math.atan2(dy, dx);
         const delta = currentAngle - this.pointer.lastAngle;
         this.pointer.lastAngle = currentAngle;
-        this.rings[this.selectedRing].angle = this.normalizeAngle(
-          this.rings[this.selectedRing].angle + delta
-        );
+        const ring = this.rings[this.selectedRing];
+        ring.targetInputAngle = this.clampRingAngle(ring, ring.targetInputAngle + delta);
       }
     });
 
@@ -202,9 +220,8 @@ class OrreryEngine {
       if (this.state !== "playing") return;
       e.preventDefault();
       const step = (e.deltaY > 0 ? 1 : -1) * 0.08;
-      this.rings[this.selectedRing].angle = this.normalizeAngle(
-        this.rings[this.selectedRing].angle + step
-      );
+      const ring = this.rings[this.selectedRing];
+      ring.targetInputAngle = this.clampRingAngle(ring, ring.targetInputAngle + step);
     }, { passive: false });
   }
 
@@ -408,20 +425,28 @@ class OrreryEngine {
 
     // Keyboard rotation for selected planetary mechanism
     const rotSpeed = 1.9 * this.settings.speed;
+    const activeRing = this.rings[this.selectedRing];
     if (this.keys.has("arrowleft") || this.keys.has("a") || this.keys.has("q")) {
-      this.rings[this.selectedRing].angle = this.normalizeAngle(
-        this.rings[this.selectedRing].angle - rotSpeed * dt
-      );
+      activeRing.targetInputAngle = this.clampRingAngle(activeRing, activeRing.targetInputAngle - rotSpeed * dt);
     }
     if (this.keys.has("arrowright") || this.keys.has("d") || this.keys.has("e")) {
-      this.rings[this.selectedRing].angle = this.normalizeAngle(
-        this.rings[this.selectedRing].angle + rotSpeed * dt
-      );
+      activeRing.targetInputAngle = this.clampRingAngle(activeRing, activeRing.targetInputAngle + rotSpeed * dt);
     }
 
-    // Check ring alignments
+    // Smooth mechanical interpolation & epicycle rotation
+    const smoothFactor = Math.min(1, dt * 12);
     let alignedCount = 0;
     for (const ring of this.rings) {
+      if (ring.hasLimit) {
+        ring.angle += (ring.targetInputAngle - ring.angle) * smoothFactor;
+      } else {
+        let diff = this.normalizeAngle(ring.targetInputAngle) - this.normalizeAngle(ring.angle);
+        if (diff > Math.PI) diff -= Math.PI * 2;
+        if (diff < -Math.PI) diff += Math.PI * 2;
+        ring.angle = this.normalizeAngle(ring.angle + diff * smoothFactor);
+      }
+
+      ring.epicycleAngle = this.normalizeAngle(ring.epicycleAngle + ring.epicycleSpeed * speedDt);
       ring.aligned = this.angleDiff(ring.angle, ring.targetAngle) <= this.alignTolerance;
       if (ring.aligned) alignedCount++;
     }
@@ -541,21 +566,64 @@ class OrreryEngine {
       ctx.arc(tx, ty, Math.max(6, orreryRadius * 0.032), 0, Math.PI * 2);
       ctx.stroke();
 
-      // Planetary node
+      // Mechanical movement limit stops (if constrained)
+      if (ring.hasLimit) {
+        [ring.minAngle, ring.maxAngle].forEach((limitAngle) => {
+          const lx = cx + Math.cos(limitAngle) * r;
+          const ly = cy + Math.sin(limitAngle) * r;
+          ctx.fillStyle = "#ef4444";
+          ctx.beginPath();
+          ctx.arc(lx, ly, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+
+      // Planetary node & brass epicycle arm
       const px = cx + Math.cos(ring.angle) * r;
       const py = cy + Math.sin(ring.angle) * r;
 
-      ctx.strokeStyle = "rgba(180, 138, 68, 0.22)";
-      ctx.lineWidth = 1;
+      // Primary brass arm from center to planetary pivot
+      ctx.strokeStyle = isSelected ? "rgba(245, 208, 125, 0.75)" : "rgba(180, 138, 68, 0.32)";
+      ctx.lineWidth = isSelected ? 2.5 : 1.5;
       ctx.beginPath();
       ctx.moveTo(cx, cy);
       ctx.lineTo(px, py);
       ctx.stroke();
 
+      // Secondary epicycle sub-arm & satellite
+      const sx = px + Math.cos(ring.epicycleAngle) * ring.epicycleRadius;
+      const sy = py + Math.sin(ring.epicycleAngle) * ring.epicycleRadius;
+
+      ctx.strokeStyle = "rgba(212, 168, 83, 0.45)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(sx, sy);
+      ctx.stroke();
+
+      // Satellite node
+      ctx.fillStyle = "#cbd5e1";
+      ctx.beginPath();
+      ctx.arc(sx, sy, Math.max(2.5, orreryRadius * 0.012), 0, Math.PI * 2);
+      ctx.fill();
+
+      // Primary planetary pivot node
+      const nodeR = Math.max(5, orreryRadius * 0.026);
       ctx.fillStyle = ring.aligned ? "#4ade80" : ring.color;
       ctx.beginPath();
-      ctx.arc(px, py, Math.max(4.5, orreryRadius * 0.025), 0, Math.PI * 2);
+      ctx.arc(px, py, nodeR, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = "#8c6223";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Angle tracking readout on selected ring
+      if (isSelected) {
+        const deg = Math.round((this.normalizeAngle(ring.angle) * 180) / Math.PI);
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "600 11px ui-monospace, SFMono-Regular, monospace";
+        ctx.fillText(`${deg}°`, px + nodeR + 6, py - 4);
+      }
     });
 
     const sunRadius = Math.max(10, orreryRadius * 0.075);
