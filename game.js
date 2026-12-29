@@ -13,6 +13,7 @@ class OrreryEngine {
     this.hudLevelEl = document.getElementById("hudLevel");
     this.hudTimerEl = document.getElementById("hudTimer");
     this.hudScoreEl = document.getElementById("hudScore");
+    this.hudProgressEl = document.getElementById("hudProgress");
     this.hudTideEl = document.getElementById("hudTide");
     this.statusEl = document.getElementById("statusDisplay");
     this.btnPause = document.getElementById("btnPause");
@@ -509,6 +510,15 @@ class OrreryEngine {
     this.hudLevelEl.textContent = String(this.level);
     this.hudTimerEl.textContent = this.formatTime(this.timeLeft);
     this.hudScoreEl.textContent = String(this.score);
+    if (this.hudProgressEl) {
+      const requiredLocks = this.dualNetwork ? this.rings.length * 2 : this.rings.length;
+      let lockedCount = 0;
+      for (const r of this.rings) {
+        if (r.locked) lockedCount++;
+        if (this.dualNetwork && r.lockedB) lockedCount++;
+      }
+      this.hudProgressEl.textContent = `${lockedCount}/${requiredLocks}`;
+    }
 
     if (this.hudTideEl && this.tide) {
       if (this.state === "playing" && this.tide.timer <= this.tide.warningThreshold) {
