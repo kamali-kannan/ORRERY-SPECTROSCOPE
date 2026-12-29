@@ -14,7 +14,7 @@
     <header id="hud-top">
       <div class="brand">
         <span class="title">Orrery Spectroscope</span>
-        <span class="subtitle">Phase 3 &middot; Observatory HUD</span>
+        <span class="subtitle">Phase 4 &middot; Controls &amp; States</span>
       </div>
 
       <div class="hud-metrics">
@@ -34,6 +34,8 @@
           <span class="metric-label">Status</span>
           <span class="metric-value" id="statusDisplay">Menu</span>
         </div>
+        <button id="btnPause" class="hud-btn" type="button" title="Pause / Resume (P)">Pause</button>
+        <button id="btnRestart" class="hud-btn" type="button" title="Instant Restart (R)">Restart</button>
         <button id="btnMenu" class="hud-btn" type="button" title="Return to Main Menu">Menu</button>
       </div>
     </header>
@@ -121,6 +123,20 @@
           </label>
         </div>
         <button class="menu-btn back-btn" data-back type="button">Back to Menu</button>
+      </section>
+
+      <!-- State Overlay: Paused / Won / Lost -->
+      <section id="panelState" class="menu-card hidden">
+        <div class="menu-header">
+          <p class="menu-eyebrow" id="stateEyebrow">Observatory Paused</p>
+          <h2 id="stateTitle">Paused</h2>
+          <p class="menu-tagline" id="stateMessage">Press P or Resume to continue calibrating.</p>
+        </div>
+        <div class="menu-actions">
+          <button id="btnStatePrimary" class="menu-btn primary" type="button">Resume</button>
+          <button id="btnStateRestart" class="menu-btn" type="button">Instant Restart (R)</button>
+          <button id="btnStateMenu" class="menu-btn" type="button">Main Menu</button>
+        </div>
       </section>
     </div>
   </div>

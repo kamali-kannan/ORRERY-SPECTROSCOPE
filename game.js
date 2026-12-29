@@ -1,7 +1,7 @@
 /**
- * Orrery Spectroscope - Phase 3: Main Menu & Interactive HUD
- * Single-screen 2D Canvas scene with Main Menu, Level Selection,
- * Instructions, Settings, and live HUD (level, timer, score, status).
+ * Orrery Spectroscope - Phase 4: Game Controls & State Management
+ * Keyboard & mouse controls for selecting and rotating planetary mechanisms,
+ * plus playing, paused, won, and lost states with instant restart.
  */
 
 class OrreryEngine {
@@ -14,16 +14,26 @@ class OrreryEngine {
     this.hudTimerEl = document.getElementById("hudTimer");
     this.hudScoreEl = document.getElementById("hudScore");
     this.statusEl = document.getElementById("statusDisplay");
+    this.btnPause = document.getElementById("btnPause");
+    this.btnRestart = document.getElementById("btnRestart");
     this.btnMenu = document.getElementById("btnMenu");
 
-    // Menu overlay & panels
+    // Menu & State overlay
     this.menuOverlay = document.getElementById("menuOverlay");
     this.panels = {
       main: document.getElementById("panelMain"),
       levels: document.getElementById("panelLevels"),
       instructions: document.getElementById("panelInstructions"),
-      settings: document.getElementById("panelSettings")
+      settings: document.getElementById("panelSettings"),
+      state: document.getElementById("panelState")
     };
+
+    this.stateEyebrowEl = document.getElementById("stateEyebrow");
+    this.stateTitleEl = document.getElementById("stateTitle");
+    this.stateMessageEl = document.getElementById("stateMessage");
+    this.btnStatePrimary = document.getElementById("btnStatePrimary");
+    this.btnStateRestart = document.getElementById("btnStateRestart");
+    this.btnStateMenu = document.getElementById("btnStateMenu");
 
     this.width = 0;
     this.height = 0;
@@ -39,23 +49,32 @@ class OrreryEngine {
       orreryRadius: 0
     };
 
-    // Game state
-    this.state = "menu"; // "menu" | "playing"
+    // Game state: "menu" | "playing" | "paused" | "won" | "lost"
+    this.state = "menu";
     this.level = 1;
     this.score = 0;
-    this.timer = 0;
+    this.timeLeft = 60;
     this.settings = {
       effects: true,
       speed: 1,
       sound: true
     };
 
+    // Planetary mechanisms (3 concentric rings)
+    this.rings = [];
+    this.selectedRing = 0;
+    this.alignTolerance = 0.14; // radians (~8 deg)
+
+    // Input state
+    this.keys = new Set();
+    this.pointer = { x: 0, y: 0, down: false, lastAngle: 0 };
+
     this.lastTime = 0;
     this.elapsed = 0;
     this.rafId = null;
 
-    this.pointer = { x: 0, y: 0, down: false };
     this.stars = this.createStarfield(140);
+    this.setupLevelData(1);
     this.bindEvents();
     this.bindMenuEvents();
   }
@@ -75,22 +94,118 @@ class OrreryEngine {
     return stars;
   }
 
+  setupLevelData(level) {
+    const durations = { 1: 60, 2: 50, 3: 45 };
+    this.timeLeft = durations[level] || 60;
+    this.selectedRing = 0;
+
+    const ratios = [0.78, 0.58, 0.38];
+    const colors = ["#e5b869", "#38bdf8", "#f472b6"];
+
+    this.rings = ratios.map((ratio, idx) => {
+      const targetAngle = ((idx * 2.1 + level * 1.15) % (Math.PI * 2));
+      const offset = 1.2 + idx * 0.65;
+      return {
+        ratio,
+        color: colors[idx],
+        angle: (targetAngle + offset) % (Math.PI * 2),
+        targetAngle,
+        aligned: false
+      };
+    });
+  }
+
+  normalizeAngle(a) {
+    const twoPi = Math.PI * 2;
+    return ((a % twoPi) + twoPi) % twoPi;
+  }
+
+  angleDiff(a, b) {
+    const d = Math.abs(this.normalizeAngle(a) - this.normalizeAngle(b));
+    return Math.min(d, Math.PI * 2 - d);
+  }
+
   bindEvents() {
     window.addEventListener("resize", () => this.resize());
+
+    window.addEventListener("keydown", (e) => {
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) {
+        e.preventDefault();
+      }
+      this.keys.add(e.key.toLowerCase());
+
+      if (e.key === "1" || e.key === "2" || e.key === "3") {
+        this.selectedRing = Number(e.key) - 1;
+      } else if (e.key === "ArrowUp" || e.key.toLowerCase() === "w") {
+        this.selectedRing = (this.selectedRing + this.rings.length - 1) % this.rings.length;
+      } else if (e.key === "ArrowDown" || e.key.toLowerCase() === "s") {
+        this.selectedRing = (this.selectedRing + 1) % this.rings.length;
+      } else if (e.key.toLowerCase() === "p" || e.key === "Escape") {
+        if (this.state === "playing") this.pauseGame();
+        else if (this.state === "paused") this.resumeGame();
+      } else if (e.key.toLowerCase() === "r") {
+        if (this.state !== "menu") this.restartLevel();
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      this.keys.delete(e.key.toLowerCase());
+    });
+
+    this.canvas.addEventListener("pointerdown", (e) => {
+      if (this.state !== "playing") return;
+      const rect = this.canvas.getBoundingClientRect();
+      this.pointer.x = e.clientX - rect.left;
+      this.pointer.y = e.clientY - rect.top;
+      this.pointer.down = true;
+
+      // Select nearest ring by distance from center
+      const dx = this.pointer.x - this.bounds.cx;
+      const dy = this.pointer.y - this.bounds.cy;
+      const dist = Math.hypot(dx, dy);
+      let bestIdx = 0;
+      let bestDiff = Infinity;
+      this.rings.forEach((ring, idx) => {
+        const r = this.bounds.orreryRadius * ring.ratio;
+        const diff = Math.abs(dist - r);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          bestIdx = idx;
+        }
+      });
+      this.selectedRing = bestIdx;
+      this.pointer.lastAngle = Math.atan2(dy, dx);
+    });
 
     this.canvas.addEventListener("pointermove", (e) => {
       const rect = this.canvas.getBoundingClientRect();
       this.pointer.x = e.clientX - rect.left;
       this.pointer.y = e.clientY - rect.top;
-    });
 
-    this.canvas.addEventListener("pointerdown", () => {
-      this.pointer.down = true;
+      if (this.pointer.down && this.state === "playing") {
+        const dx = this.pointer.x - this.bounds.cx;
+        const dy = this.pointer.y - this.bounds.cy;
+        const currentAngle = Math.atan2(dy, dx);
+        const delta = currentAngle - this.pointer.lastAngle;
+        this.pointer.lastAngle = currentAngle;
+        this.rings[this.selectedRing].angle = this.normalizeAngle(
+          this.rings[this.selectedRing].angle + delta
+        );
+      }
     });
 
     window.addEventListener("pointerup", () => {
       this.pointer.down = false;
     });
+
+    this.canvas.addEventListener("wheel", (e) => {
+      if (this.state !== "playing") return;
+      e.preventDefault();
+      const step = (e.deltaY > 0 ? 1 : -1) * 0.08;
+      this.rings[this.selectedRing].angle = this.normalizeAngle(
+        this.rings[this.selectedRing].angle + step
+      );
+    }, { passive: false });
   }
 
   bindMenuEvents() {
@@ -133,7 +248,30 @@ class OrreryEngine {
       this.settings.sound = e.target.checked;
     });
 
+    this.btnPause.addEventListener("click", () => {
+      if (this.state === "playing") this.pauseGame();
+      else if (this.state === "paused") this.resumeGame();
+    });
+
+    this.btnRestart.addEventListener("click", () => {
+      if (this.state !== "menu") this.restartLevel();
+    });
+
     this.btnMenu.addEventListener("click", () => {
+      this.openMenu();
+    });
+
+    this.btnStatePrimary.addEventListener("click", () => {
+      if (this.state === "paused") this.resumeGame();
+      else if (this.state === "won") this.startGame(this.level < 3 ? this.level + 1 : 1);
+      else if (this.state === "lost") this.restartLevel();
+    });
+
+    this.btnStateRestart.addEventListener("click", () => {
+      this.restartLevel();
+    });
+
+    this.btnStateMenu.addEventListener("click", () => {
       this.openMenu();
     });
   }
@@ -154,23 +292,78 @@ class OrreryEngine {
   startGame(level = 1) {
     this.level = level;
     this.score = 0;
-    this.timer = 0;
+    this.setupLevelData(level);
     this.state = "playing";
     this.menuOverlay.classList.add("hidden");
     this.updateHUD();
   }
 
+  restartLevel() {
+    this.startGame(this.level);
+  }
+
+  pauseGame() {
+    this.state = "paused";
+    this.stateEyebrowEl.textContent = "Observatory Paused";
+    this.stateTitleEl.textContent = "Paused";
+    this.stateMessageEl.textContent = "Press P or Resume to continue calibrating.";
+    this.btnStatePrimary.textContent = "Resume";
+    this.showPanel("state");
+    this.menuOverlay.classList.remove("hidden");
+    this.updateHUD();
+  }
+
+  resumeGame() {
+    this.state = "playing";
+    this.menuOverlay.classList.add("hidden");
+    this.updateHUD();
+  }
+
+  winGame() {
+    this.state = "won";
+    this.score += Math.round(this.timeLeft * 25) + this.level * 250;
+    this.stateEyebrowEl.textContent = "Spectrum Aligned";
+    this.stateTitleEl.textContent = "Level Complete!";
+    this.stateMessageEl.textContent = `Final Score: ${this.score} · Time Left: ${this.formatTime(this.timeLeft)}`;
+    this.btnStatePrimary.textContent = this.level < 3 ? "Next Level" : "Play Again";
+    this.showPanel("state");
+    this.menuOverlay.classList.remove("hidden");
+    this.updateHUD();
+  }
+
+  loseGame() {
+    this.state = "lost";
+    this.timeLeft = 0;
+    this.stateEyebrowEl.textContent = "Calibration Failed";
+    this.stateTitleEl.textContent = "Time Expired";
+    this.stateMessageEl.textContent = "The celestial alignment window closed. Try again!";
+    this.btnStatePrimary.textContent = "Try Again";
+    this.showPanel("state");
+    this.menuOverlay.classList.remove("hidden");
+    this.updateHUD();
+  }
+
   formatTime(seconds) {
-    const mins = Math.floor(seconds / 60);
-    const secs = Math.floor(seconds % 60);
+    const clamped = Math.max(0, seconds);
+    const mins = Math.floor(clamped / 60);
+    const secs = Math.floor(clamped % 60);
     return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   }
 
   updateHUD() {
     this.hudLevelEl.textContent = String(this.level);
-    this.hudTimerEl.textContent = this.formatTime(this.timer);
+    this.hudTimerEl.textContent = this.formatTime(this.timeLeft);
     this.hudScoreEl.textContent = String(this.score);
-    this.statusEl.textContent = this.state === "playing" ? "Observing" : "Menu";
+
+    const statusLabels = {
+      menu: "Menu",
+      playing: "Playing",
+      paused: "Paused",
+      won: "Won",
+      lost: "Lost"
+    };
+    this.statusEl.textContent = statusLabels[this.state] || "Menu";
+    this.btnPause.textContent = this.state === "paused" ? "Resume" : "Pause";
   }
 
   resize() {
@@ -211,10 +404,41 @@ class OrreryEngine {
     const speedDt = dt * this.settings.speed;
     this.elapsed += speedDt;
 
-    if (this.state === "playing") {
-      this.timer += dt;
-      this.updateHUD();
+    if (this.state !== "playing") return;
+
+    // Keyboard rotation for selected planetary mechanism
+    const rotSpeed = 1.9 * this.settings.speed;
+    if (this.keys.has("arrowleft") || this.keys.has("a") || this.keys.has("q")) {
+      this.rings[this.selectedRing].angle = this.normalizeAngle(
+        this.rings[this.selectedRing].angle - rotSpeed * dt
+      );
     }
+    if (this.keys.has("arrowright") || this.keys.has("d") || this.keys.has("e")) {
+      this.rings[this.selectedRing].angle = this.normalizeAngle(
+        this.rings[this.selectedRing].angle + rotSpeed * dt
+      );
+    }
+
+    // Check ring alignments
+    let alignedCount = 0;
+    for (const ring of this.rings) {
+      ring.aligned = this.angleDiff(ring.angle, ring.targetAngle) <= this.alignTolerance;
+      if (ring.aligned) alignedCount++;
+    }
+    this.score = alignedCount * 100;
+
+    if (alignedCount === this.rings.length) {
+      this.winGame();
+      return;
+    }
+
+    this.timeLeft -= dt;
+    if (this.timeLeft <= 0) {
+      this.loseGame();
+      return;
+    }
+
+    this.updateHUD();
   }
 
   renderBackground(ctx) {
@@ -293,19 +517,33 @@ class OrreryEngine {
     }
     ctx.restore();
 
-    const trackRatios = [0.78, 0.58, 0.38];
-    trackRatios.forEach((ratio, idx) => {
-      const r = orreryRadius * ratio;
-      ctx.strokeStyle = idx % 2 === 0 ? "rgba(212, 168, 83, 0.38)" : "rgba(56, 189, 248, 0.22)";
-      ctx.lineWidth = 1.5;
+    // Planetary mechanisms
+    this.rings.forEach((ring, idx) => {
+      const r = orreryRadius * ring.ratio;
+      const isSelected = idx === this.selectedRing && this.state === "playing";
+
+      ctx.strokeStyle = isSelected
+        ? "rgba(255, 255, 255, 0.65)"
+        : ring.aligned
+          ? "rgba(74, 222, 128, 0.55)"
+          : "rgba(212, 168, 83, 0.35)";
+      ctx.lineWidth = isSelected ? 2.5 : 1.5;
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.stroke();
 
-      const speed = (idx % 2 === 0 ? 1 : -1) * (0.25 + idx * 0.14);
-      const angle = this.elapsed * speed + idx * 1.4;
-      const px = cx + Math.cos(angle) * r;
-      const py = cy + Math.sin(angle) * r;
+      // Target alignment marker
+      const tx = cx + Math.cos(ring.targetAngle) * r;
+      const ty = cy + Math.sin(ring.targetAngle) * r;
+      ctx.strokeStyle = ring.aligned ? "#4ade80" : "rgba(245, 208, 125, 0.65)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(tx, ty, Math.max(6, orreryRadius * 0.032), 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Planetary node
+      const px = cx + Math.cos(ring.angle) * r;
+      const py = cy + Math.sin(ring.angle) * r;
 
       ctx.strokeStyle = "rgba(180, 138, 68, 0.22)";
       ctx.lineWidth = 1;
@@ -314,9 +552,9 @@ class OrreryEngine {
       ctx.lineTo(px, py);
       ctx.stroke();
 
-      ctx.fillStyle = idx === 1 ? "#38bdf8" : "#e5b869";
+      ctx.fillStyle = ring.aligned ? "#4ade80" : ring.color;
       ctx.beginPath();
-      ctx.arc(px, py, Math.max(3.5, orreryRadius * 0.022), 0, Math.PI * 2);
+      ctx.arc(px, py, Math.max(4.5, orreryRadius * 0.025), 0, Math.PI * 2);
       ctx.fill();
     });
 
