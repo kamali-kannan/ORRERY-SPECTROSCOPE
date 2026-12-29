@@ -590,6 +590,44 @@ class OrreryEngine {
       ctx.lineTo(px, py);
       ctx.stroke();
 
+      // Incident stellar light beam from central star to spectroscope prism
+      ctx.save();
+      if (this.settings.effects) {
+        ctx.globalCompositeOperation = "lighter";
+      }
+      ctx.strokeStyle = ring.aligned ? "rgba(253, 224, 71, 0.65)" : "rgba(251, 191, 36, 0.28)";
+      ctx.lineWidth = ring.aligned ? 2.4 : 1.4;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(px, py);
+      ctx.stroke();
+
+      // Spectral beam dispersion fan projecting outward from the epicycle spectroscope
+      const spectrum = [
+        "rgba(239, 68, 68, 0.55)",
+        "rgba(249, 115, 22, 0.55)",
+        "rgba(234, 179, 8, 0.55)",
+        "rgba(34, 197, 94, 0.55)",
+        "rgba(56, 189, 248, 0.55)",
+        "rgba(99, 102, 241, 0.55)",
+        "rgba(168, 85, 247, 0.55)"
+      ];
+      const beamLength = Math.max(28, orreryRadius * (1.02 - ring.ratio));
+      const spread = ring.aligned ? 0.14 : 0.22;
+      spectrum.forEach((col, sIdx) => {
+        const offset = ((sIdx / (spectrum.length - 1)) - 0.5) * spread;
+        const rayAngle = ring.angle + offset;
+        const rx = px + Math.cos(rayAngle) * beamLength;
+        const ry = py + Math.sin(rayAngle) * beamLength;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = ring.aligned ? 2.2 : 1.4;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(rx, ry);
+        ctx.stroke();
+      });
+      ctx.restore();
+
       // Secondary epicycle sub-arm & satellite
       const sx = px + Math.cos(ring.epicycleAngle) * ring.epicycleRadius;
       const sy = py + Math.sin(ring.epicycleAngle) * ring.epicycleRadius;
