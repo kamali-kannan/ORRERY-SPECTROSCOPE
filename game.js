@@ -130,6 +130,8 @@ class OrreryEngine {
         retrograde: idx === 1,
         retrogradeActive: false,
         retrogradeSpeed: -0.22 - level * 0.05,
+        cyclePeriod: Math.max(2.5, 4.5 - level * 0.5),
+        cycleTimer: Math.max(2.5, 4.5 - level * 0.5),
         epicycleAngle: idx * 0.9,
         epicycleRadius: 16 + idx * 4,
         epicycleSpeed: (idx % 2 === 0 ? 1 : -1) * (1.4 + idx * 0.45),
@@ -471,10 +473,16 @@ class OrreryEngine {
     let alignedCount = 0;
     for (const ring of this.rings) {
       if (ring.retrogradeActive && !ring.locked) {
+        ring.cycleTimer -= speedDt;
+        if (ring.cycleTimer <= 0) {
+          ring.retrogradeSpeed = -ring.retrogradeSpeed;
+          ring.cycleTimer = ring.cyclePeriod;
+        }
         ring.targetInputAngle = this.clampRingAngle(
           ring,
           ring.targetInputAngle + ring.retrogradeSpeed * speedDt
         );
+        ring.epicycleSpeed = (ring.retrogradeSpeed >= 0 ? 1 : -1) * (1.8 + 0.45);
       }
 
       if (ring.hasLimit) {
@@ -748,6 +756,21 @@ class OrreryEngine {
       ctx.strokeStyle = "#8c6223";
       ctx.lineWidth = 1.5;
       ctx.stroke();
+
+      // Retrograde cycle timing indicator around active retrograde pivot
+      if (ring.retrogradeActive && !ring.locked) {
+        const progress = Math.max(0, ring.cycleTimer / ring.cyclePeriod);
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(px, py, nodeR + 5, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
+        ctx.stroke();
+
+        const dirLabel = ring.retrogradeSpeed >= 0 ? "CW" : "CCW";
+        ctx.fillStyle = "#38bdf8";
+        ctx.font = "600 10px ui-monospace, SFMono-Regular, monospace";
+        ctx.fillText(`${dirLabel} ${ring.cycleTimer.toFixed(1)}s`, px + nodeR + 6, py + 12);
+      }
 
       // Angle tracking readout on selected ring
       if (isSelected) {
