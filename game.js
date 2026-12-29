@@ -17,6 +17,7 @@ class OrreryEngine {
     this.btnPause = document.getElementById("btnPause");
     this.btnRestart = document.getElementById("btnRestart");
     this.btnMenu = document.getElementById("btnMenu");
+    this.tutorialBannerEl = document.getElementById("tutorialBanner");
 
     // Menu & State overlay
     this.menuOverlay = document.getElementById("menuOverlay");
@@ -126,6 +127,9 @@ class OrreryEngine {
         minAngle,
         maxAngle,
         hasLimit,
+        retrograde: idx === 1,
+        retrogradeActive: false,
+        retrogradeSpeed: -0.22 - level * 0.05,
         epicycleAngle: idx * 0.9,
         epicycleRadius: 16 + idx * 4,
         epicycleSpeed: (idx % 2 === 0 ? 1 : -1) * (1.4 + idx * 0.45),
@@ -444,6 +448,13 @@ class OrreryEngine {
     const smoothFactor = Math.min(1, dt * 12);
     let alignedCount = 0;
     for (const ring of this.rings) {
+      if (ring.retrogradeActive && !ring.locked) {
+        ring.targetInputAngle = this.clampRingAngle(
+          ring,
+          ring.targetInputAngle + ring.retrogradeSpeed * speedDt
+        );
+      }
+
       if (ring.hasLimit) {
         ring.angle += (ring.targetInputAngle - ring.angle) * smoothFactor;
       } else {
@@ -457,6 +468,31 @@ class OrreryEngine {
       ring.aligned = this.angleDiff(ring.angle, ring.targetAngle) <= this.alignTolerance;
       ring.locked = ring.aligned;
       if (ring.locked) alignedCount++;
+    }
+
+    // Activate retrograde planetary arm cycling once first elemental lock is achieved
+    if (alignedCount >= 1) {
+      this.rings.forEach((r) => {
+        if (r.retrograde && !r.retrogradeActive) {
+          r.retrogradeActive = true;
+        }
+      });
+    }
+
+    // Level 1 tutorial instructions
+    if (this.tutorialBannerEl) {
+      if (this.level === 1 && this.state === "playing") {
+        this.tutorialBannerEl.style.display = "block";
+        if (alignedCount === 0) {
+          this.tutorialBannerEl.textContent =
+            "Tutorial: Select a ring (1-3 or click) and rotate (A/D or drag) to match an elemental lock.";
+        } else {
+          this.tutorialBannerEl.textContent =
+            "Elemental Lock Active! Retrograde planetary arm is now cycling — lock all 3 elements.";
+        }
+      } else {
+        this.tutorialBannerEl.style.display = "none";
+      }
     }
     this.score = alignedCount * 100;
 
