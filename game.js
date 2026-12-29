@@ -120,11 +120,13 @@ class OrreryEngine {
     this.rings = ratios.map((ratio, idx) => {
       const targetAngle = ((idx * 2.1 + level * 1.15) % (Math.PI * 2));
       const offset = 1.2 + idx * 0.65;
-      const startAngle = (targetAngle + offset) % (Math.PI * 2);
       // Mechanical movement limits (full 360 for ring 0, constrained arc for inner/outer)
       const hasLimit = idx === 2 && level >= 2;
       const minAngle = hasLimit ? targetAngle - Math.PI * 0.85 : -Infinity;
       const maxAngle = hasLimit ? targetAngle + Math.PI * 0.85 : Infinity;
+      const startAngle = hasLimit
+        ? targetAngle - 1.1
+        : (targetAngle + offset) % (Math.PI * 2);
 
       return {
         ratio,
@@ -382,6 +384,7 @@ class OrreryEngine {
 
   winGame() {
     this.state = "won";
+    this.playTone(660, 0.25);
     this.score += Math.round(this.timeLeft * 25) + this.level * 250;
     this.stateEyebrowEl.textContent = "Spectrum Aligned";
     this.stateTitleEl.textContent = "Level Complete!";
@@ -394,6 +397,7 @@ class OrreryEngine {
 
   loseGame() {
     this.state = "lost";
+    this.playTone(220, 0.3);
     this.timeLeft = 0;
     this.stateEyebrowEl.textContent = "Calibration Failed";
     this.stateTitleEl.textContent = "Time Expired";
