@@ -101,6 +101,11 @@ class OrreryEngine {
 
     const ratios = [0.78, 0.58, 0.38];
     const colors = ["#e5b869", "#38bdf8", "#f472b6"];
+    const elements = [
+      { symbol: "H", name: "Hydrogen", lines: [0.18, 0.48, 0.82] },
+      { symbol: "He", name: "Helium", lines: [0.25, 0.62, 0.88] },
+      { symbol: "Na", name: "Sodium", lines: [0.35, 0.52, 0.74] }
+    ];
 
     this.rings = ratios.map((ratio, idx) => {
       const targetAngle = ((idx * 2.1 + level * 1.15) % (Math.PI * 2));
@@ -114,6 +119,7 @@ class OrreryEngine {
       return {
         ratio,
         color: colors[idx],
+        element: elements[idx],
         angle: startAngle,
         targetInputAngle: startAngle,
         targetAngle,
@@ -123,7 +129,8 @@ class OrreryEngine {
         epicycleAngle: idx * 0.9,
         epicycleRadius: 16 + idx * 4,
         epicycleSpeed: (idx % 2 === 0 ? 1 : -1) * (1.4 + idx * 0.45),
-        aligned: false
+        aligned: false,
+        locked: false
       };
     });
   }
@@ -448,7 +455,8 @@ class OrreryEngine {
 
       ring.epicycleAngle = this.normalizeAngle(ring.epicycleAngle + ring.epicycleSpeed * speedDt);
       ring.aligned = this.angleDiff(ring.angle, ring.targetAngle) <= this.alignTolerance;
-      if (ring.aligned) alignedCount++;
+      ring.locked = ring.aligned;
+      if (ring.locked) alignedCount++;
     }
     this.score = alignedCount * 100;
 
@@ -557,14 +565,27 @@ class OrreryEngine {
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Target alignment marker
+      // Target alignment marker & elemental lock receptor
       const tx = cx + Math.cos(ring.targetAngle) * r;
       const ty = cy + Math.sin(ring.targetAngle) * r;
-      ctx.strokeStyle = ring.aligned ? "#4ade80" : "rgba(245, 208, 125, 0.65)";
-      ctx.lineWidth = 2;
+      const receptorR = Math.max(7, orreryRadius * 0.036);
+      ctx.strokeStyle = ring.locked ? "#4ade80" : "rgba(245, 208, 125, 0.7)";
+      ctx.lineWidth = ring.locked ? 2.8 : 1.8;
       ctx.beginPath();
-      ctx.arc(tx, ty, Math.max(6, orreryRadius * 0.032), 0, Math.PI * 2);
+      ctx.arc(tx, ty, receptorR, 0, Math.PI * 2);
       ctx.stroke();
+
+      if (ring.locked) {
+        ctx.fillStyle = "rgba(74, 222, 128, 0.22)";
+        ctx.fill();
+      }
+      ctx.fillStyle = ring.locked ? "#4ade80" : "rgba(245, 208, 125, 0.85)";
+      ctx.font = "700 10px ui-monospace, SFMono-Regular, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(ring.element.symbol, tx, ty);
+      ctx.textAlign = "start";
+      ctx.textBaseline = "alphabetic";
 
       // Mechanical movement limit stops (if constrained)
       if (ring.hasLimit) {
@@ -624,6 +645,17 @@ class OrreryEngine {
         ctx.beginPath();
         ctx.moveTo(px, py);
         ctx.lineTo(rx, ry);
+        ctx.stroke();
+      });
+
+      // Fraunhofer absorption line pattern across the dispersed beam
+      ring.element.lines.forEach((pos) => {
+        const dist = beamLength * pos;
+        const halfArc = spread * 0.55;
+        ctx.strokeStyle = ring.locked ? "rgba(74, 222, 128, 0.9)" : "rgba(4, 6, 12, 0.85)";
+        ctx.lineWidth = ring.locked ? 2 : 2.5;
+        ctx.beginPath();
+        ctx.arc(px, py, dist, ring.angle - halfArc, ring.angle + halfArc);
         ctx.stroke();
       });
       ctx.restore();
