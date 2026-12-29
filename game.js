@@ -326,6 +326,13 @@ class OrreryEngine {
 
     document.getElementById("settingSound").addEventListener("change", (e) => {
       this.settings.sound = e.target.checked;
+      if (this.ambientGain && this.audioCtx) {
+        this.ambientGain.gain.setTargetAtTime(
+          this.settings.sound ? 0.025 : 0,
+          this.audioCtx.currentTime,
+          0.2
+        );
+      }
     });
 
     this.btnPause.addEventListener("click", () => {
@@ -404,6 +411,29 @@ class OrreryEngine {
     });
   }
 
+  startAmbientMusic() {
+    if (!this.settings.sound || this.ambientStarted) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!this.audioCtx) this.audioCtx = new AudioCtx();
+      this.ambientGain = this.audioCtx.createGain();
+      this.ambientGain.gain.value = 0.025;
+      this.ambientGain.connect(this.audioCtx.destination);
+
+      [110, 164.81].forEach((freq) => {
+        const osc = this.audioCtx.createOscillator();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        osc.connect(this.ambientGain);
+        osc.start();
+      });
+      this.ambientStarted = true;
+    } catch (_) {
+      // Ignore audio errors
+    }
+  }
+
   playTone(freq, duration = 0.12) {
     if (!this.settings.sound) return;
     try {
@@ -434,6 +464,7 @@ class OrreryEngine {
   }
 
   startGame(level = 1) {
+    this.startAmbientMusic();
     this.level = level;
     this.score = 0;
     this.setupLevelData(level);
@@ -870,6 +901,14 @@ class OrreryEngine {
       if (ring.locked) {
         ctx.fillStyle = "rgba(74, 222, 128, 0.22)";
         ctx.fill();
+        if (this.settings.effects) {
+          const pulse = 1 + 0.35 * Math.sin(this.elapsed * 5);
+          ctx.strokeStyle = "rgba(74, 222, 128, 0.35)";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(tx, ty, receptorR * pulse, 0, Math.PI * 2);
+          ctx.stroke();
+        }
       }
       ctx.fillStyle = ring.locked ? "#4ade80" : "rgba(245, 208, 125, 0.85)";
       ctx.font = "700 10px ui-monospace, SFMono-Regular, monospace";
