@@ -100,11 +100,12 @@ class OrreryEngine {
     const durations = { 1: 60, 2: 50, 3: 45 };
     this.timeLeft = durations[level] || 60;
     this.selectedRing = 0;
+    const tidePeriod = level === 1 ? 8 : level === 2 ? 6.5 : 5.5;
     this.tide = {
       phase: "Flood",
       direction: 1,
-      period: 8,
-      timer: 8,
+      period: tidePeriod,
+      timer: tidePeriod,
       warningThreshold: 2.0
     };
 
@@ -135,9 +136,9 @@ class OrreryEngine {
         minAngle,
         maxAngle,
         hasLimit,
-        retrograde: idx === 1,
-        retrogradeActive: false,
-        retrogradeSpeed: -0.22 - level * 0.05,
+        retrograde: idx === 1 || (level >= 2 && idx === 2),
+        retrogradeActive: level >= 2 && (idx === 1 || idx === 2),
+        retrogradeSpeed: (idx % 2 === 0 ? 1 : -1) * (0.22 + level * 0.05),
         cyclePeriod: Math.max(2.5, 4.5 - level * 0.5),
         cycleTimer: Math.max(2.5, 4.5 - level * 0.5),
         epicycleAngle: idx * 0.9,
@@ -502,9 +503,10 @@ class OrreryEngine {
     for (const ring of this.rings) {
       // Apply gentle ebb/flood tide current drift to unlocked spectroscopes
       if (!ring.locked) {
+        const tideStrength = 0.035 + (this.level - 1) * 0.015;
         ring.targetInputAngle = this.clampRingAngle(
           ring,
-          ring.targetInputAngle + this.tide.direction * 0.035 * speedDt
+          ring.targetInputAngle + this.tide.direction * tideStrength * speedDt
         );
       }
 
