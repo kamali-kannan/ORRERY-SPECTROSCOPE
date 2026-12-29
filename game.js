@@ -54,6 +54,9 @@ class OrreryEngine {
     // Game state: "menu" | "playing" | "paused" | "won" | "lost"
     this.state = "menu";
     this.level = 1;
+    this.stage = 1;
+    this.maxStages = 1;
+    this.attempts = 3;
     this.score = 0;
     this.timeLeft = 60;
     this.settings = {
@@ -100,8 +103,11 @@ class OrreryEngine {
   }
 
   setupLevelData(level) {
-    const durations = { 1: 60, 2: 50, 3: 45 };
+    const durations = { 1: 60, 2: 50, 3: 45, 4: 40 };
     this.timeLeft = durations[level] || 60;
+    this.stage = 1;
+    this.maxStages = level === 4 ? 2 : 1;
+    this.attempts = level === 4 ? 3 : Infinity;
     this.selectedRing = 0;
     this.selectedRingB = 0;
     this.dualNetwork = level >= 3;
@@ -334,7 +340,7 @@ class OrreryEngine {
 
     this.btnStatePrimary.addEventListener("click", () => {
       if (this.state === "paused") this.resumeGame();
-      else if (this.state === "won") this.startGame(this.level < 3 ? this.level + 1 : 1);
+      else if (this.state === "won") this.startGame(this.level < 4 ? this.level + 1 : 1);
       else if (this.state === "lost") this.restartLevel();
     });
 
@@ -419,7 +425,7 @@ class OrreryEngine {
     this.stateEyebrowEl.textContent = "Spectrum Aligned";
     this.stateTitleEl.textContent = "Level Complete!";
     this.stateMessageEl.textContent = `Final Score: ${this.score} · Time Left: ${this.formatTime(this.timeLeft)}`;
-    this.btnStatePrimary.textContent = this.level < 3 ? "Next Level" : "Play Again";
+    this.btnStatePrimary.textContent = this.level < 4 ? "Next Level" : "Play Again";
     this.showPanel("state");
     this.menuOverlay.classList.remove("hidden");
     this.updateHUD();
@@ -643,6 +649,10 @@ class OrreryEngine {
         this.tutorialBannerEl.style.display = "block";
         this.tutorialBannerEl.textContent =
           `Dual Networks: Brass (1-3 + A/D) & Cyan (I/K + J/L) — Locks: ${alignedCount}/${requiredLocks}`;
+      } else if (this.level === 4 && this.state === "playing") {
+        this.tutorialBannerEl.style.display = "block";
+        this.tutorialBannerEl.textContent =
+          `Level 4 Stage ${this.stage}/${this.maxStages} · Attempts Left: ${this.attempts} · Locks: ${alignedCount}/${requiredLocks}`;
       } else {
         this.tutorialBannerEl.style.display = "none";
       }
@@ -651,14 +661,32 @@ class OrreryEngine {
     this.score = alignedCount * 100;
 
     if (alignedCount === requiredLocks) {
-      this.winGame();
-      return;
+      if (this.stage < this.maxStages) {
+        this.stage++;
+        this.playTone(587, 0.2);
+        this.rings.forEach((r, idx) => {
+          r.targetAngle = this.normalizeAngle(r.targetAngle + 1.3 + idx * 0.4);
+          r.targetAngleB = this.normalizeAngle(r.targetAngleB + 1.1);
+          r.locked = false;
+          r.lockedB = false;
+        });
+        this.timeLeft = 40;
+      } else {
+        this.winGame();
+        return;
+      }
     }
 
     this.timeLeft -= dt;
     if (this.timeLeft <= 0) {
-      this.loseGame();
-      return;
+      if (this.attempts > 1 && this.level === 4) {
+        this.attempts--;
+        this.timeLeft = 40;
+        this.playTone(260, 0.2);
+      } else {
+        this.loseGame();
+        return;
+      }
     }
 
     this.updateHUD();
